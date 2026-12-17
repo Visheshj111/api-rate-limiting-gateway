@@ -1,4 +1,4 @@
-﻿# API Rate Limiting Gateway
+# API Rate Limiting Gateway
 
 An API gateway that gives each client and route a request budget. The dashboard shows which requests passed, which hit a limit, and how much traffic each route handled.
 
@@ -14,15 +14,67 @@ An API gateway that gives each client and route a request budget. The dashboard 
 
 React provides the dashboard. Express and Node.js handle gateway requests and management APIs. MongoDB stores accounts, policies, and request history. Redis shares rate-limit state across instances and backs the background queue.
 
-## Run the backend
+## Architecture
 
-Use Node.js 22, a MongoDB replica set, and Redis. From `server`, copy `.env.example` to `.env` and set the connection URLs and secrets for your environment. Then run:
+The React workspace uses Next.js for navigation and a same-origin API proxy. Express routes validate requests and delegate to services. MongoDB repositories handle persistence. Redis executes both rate-limit policies atomically and backs the BullMQ worker.
+
+### Request flow
+
+1. Express checks the API key and finds the configured upstream route.
+2. Redis evaluates the client-wide and per-route budgets together. The request goes through only when both policies allow it. A blocked request consumes neither budget.
+3. MongoDB records the decision. For admitted gateway traffic, the audit record also tracks the upstream status and elapsed time. The Activity page shows that history.
+
+## Start locally
+
+Use Node.js 22 and Docker Desktop with Linux containers. From the repository root, create a local `.env` with separate random secrets:
+
+```powershell
+if (-not (Test-Path .env)) {
+  node -e "const fs = require('node:fs'); const { randomBytes } = require('node:crypto'); const names = ['JWT_SECRET', 'API_KEY_SECRET', 'APP_PROXY_SECRET']; fs.writeFileSync('.env', names.map(name => name + '=' + randomBytes(32).toString('hex')).join(String.fromCharCode(10)) + String.fromCharCode(10), { flag: 'wx' });"
+}
+docker compose up -d --build --wait
+```
+
+Open [localhost:3100](http://localhost:3100) and register an admin account. The API is available at [localhost:4100](http://localhost:4100/health). Registration checks passwords against Have I Been Pwned using a hash prefix and requires outbound HTTPS.
+
+## Demo the gateway
+
+1. In **Clients**, create a client with a budget of 10 requests per 60 seconds. Copy its API key.
+2. In **Gateway**, create a route named Orders with slug `orders`. Set its upstream to `http://demo-upstream:5000/v1` and its Sliding Window budget to 2 requests per 60 seconds.
+3. Send the following request three times against a fresh route budget.
+
+```powershell
+curl.exe -i http://localhost:4100/gateway/orders/items -H "x-api-key: YOUR_CLIENT_KEY"
+```
+
+The first two calls return HTTP 200. The third returns `429` and includes `Retry-After`. Open **Activity** to see the three decisions and **Gateway** to see the route totals.
+
+![Gateway dashboard after two admitted requests and one rate-limited request](docs/gateway.png)
+
+## Verification
+
+The local verification passed the production build, 17 unit tests, 9 integration tests, and the Chromium workflow against Docker Compose. The browser test covers account isolation, the gateway demo, and desktop and mobile layouts.
+
+From `server`, run `npm ci`, `npm run build`, and `npm test`. With the local Compose stack running, use dedicated test connections for the integration suite:
+
+```powershell
+$env:TEST_MONGODB_URI = 'mongodb://127.0.0.1:27018/?replicaSet=rs0&directConnection=true'
+$env:TEST_REDIS_URL = 'redis://127.0.0.1:6380'
+npm run test:integration
+```
+
+The tests use disposable database names and isolated Redis keys. The concurrency test checks every pairing of client and route algorithms across two API processes. For the browser suite, install the web dependencies and Chromium, then run the following from `web`:
 
 ```powershell
 npm ci
-npm run dev
+npx playwright install chromium
+$env:TEST_WEB_URL = 'http://localhost:3100'
+$env:TEST_API_URL = 'http://127.0.0.1:4100'
+$env:TEST_GATEWAY_UI = '1'
+$env:TEST_GATEWAY_UPSTREAM = 'http://demo-upstream:5000/v1'
+npm run test:browser
 ```
 
-The default API address is `http://127.0.0.1:4100`. Use `/health` to check the process and `/ready` to check MongoDB and Redis connectivity.
+## Known limitations
 
-Run `npm test` from `server` for the unit tests. Set `TEST_MONGODB_URI` and `TEST_REDIS_URL` to dedicated test services before running `npm run test:integration`.
+The Compose stack uses a single-node MongoDB replica set for local development. The gateway forwards standard HTTP requests to operator-approved upstreams and buffers bodies within size limits. Streaming and WebSockets are outside the demo.
