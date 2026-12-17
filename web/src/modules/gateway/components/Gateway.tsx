@@ -38,7 +38,7 @@ export default function Gateway() {
     } catch (error) { setError(message(error)); }
     finally { setPending(null); }
   }
-  async function copy(route: Route) {
+  async function copyRouteRequest(route: Route) {
     try {
       await navigator.clipboard.writeText(`curl -X ${route.method === "ANY" ? "GET" : route.method} -H "x-api-key: YOUR_CLIENT_KEY" "$GATEWAY_API_URL/gateway/${route.slug}"`);
       setCopied(route.routeId); setTimeout(() => setCopied(null), 1600);
@@ -61,7 +61,7 @@ export default function Gateway() {
           <div className="flex flex-wrap gap-2"><button className="btn !text-xs" disabled={pending !== null} onClick={() => setEditing(route)}>Edit <span className="sr-only">{route.name}</span></button><button className="btn !text-xs" disabled={pending !== null} onClick={() => change(route, { enabled: !route.enabled })}>{route.enabled ? "Pause" : "Enable"}<span className="sr-only"> {route.name}</span></button><FuseDelete label={route.name} disabled={pending !== null} onDelete={() => change(route)} /></div>
         </div>
         <div className="grid lg:grid-cols-[1fr_1fr]">
-          <div className="p-5 sm:p-6 min-w-0"><div className="eyebrow">Public gateway path</div><div className="mt-3 flex items-center gap-3"><code className="text-sm break-all">/gateway/{route.slug}</code><button className="btn !px-2 !py-2 shrink-0" aria-label={`Copy request for ${route.name}`} onClick={() => copy(route)}><Icon name={copied === route.routeId ? "check" : "copy"} size={14} /></button></div><p className="mt-3 text-xs text-muted leading-relaxed">Append a resource path or query. Send the client’s API key in <code>x-api-key</code>. The key stays at the gateway.</p></div>
+          <div className="p-5 sm:p-6 min-w-0"><div className="eyebrow">Public gateway path</div><div className="mt-3 flex items-center gap-3"><code className="text-sm break-all">/gateway/{route.slug}</code><button className="btn !px-2 !py-2 shrink-0" aria-label={`Copy request for ${route.name}`} onClick={() => copyRouteRequest(route)}><Icon name={copied === route.routeId ? "check" : "copy"} size={14} /></button></div><p className="mt-3 text-xs text-muted leading-relaxed">Append a resource path or query. Send the client’s API key in <code>x-api-key</code>. The key stays at the gateway.</p></div>
           <div className="border-t lg:border-t-0 lg:border-l border-line p-5 sm:p-6"><div className="eyebrow">Per client · this route</div><p className="mt-3 text-sm"><strong className="num text-lg">{route.rateLimit}</strong> requests / <span className="num">{route.windowSeconds}s</span></p><p className="mt-2 text-xs text-muted">{route.algorithm === "sliding_window" ? "Sliding window" : "Token bucket"} · <span className="num">{route.timeoutMs / 1000}s</span> timeout</p><div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs num"><span className="text-mint">{route.traffic.allowed} admitted</span><span className="text-rose">{route.traffic.blocked} blocked</span><span>{route.traffic.failed} failed</span><span className="text-muted">{route.traffic.averageMs}ms avg</span></div></div>
         </div>
       </section>)}
