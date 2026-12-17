@@ -13,7 +13,9 @@ export async function api<T = unknown>(
   });
   if (!res.ok) {
     if (res.status === 401 && opts.auth !== false && typeof window !== "undefined") window.dispatchEvent(new Event("qs:unauthorized"));
-    throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    const payload = await res.json().catch(() => null);
+    const message = typeof payload?.error === "string" ? payload.error.trim() : "";
+    throw new Error(message || res.statusText || `Request failed (HTTP ${res.status})`);
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
