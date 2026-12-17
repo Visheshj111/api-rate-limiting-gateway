@@ -12,7 +12,7 @@ async function start() {
   server.headersTimeout = 10_000;
   await once(server, "listening");
   startWorker();
-  console.log(`API Rate Limiting Gateway API on http://${env.host}:${env.port}`);
+  console.log(`API Rate Limiting Gateway listening http://${env.host}:${env.port}`);
 
   let closing = false;
   async function shutdown() {

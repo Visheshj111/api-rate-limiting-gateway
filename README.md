@@ -26,7 +26,7 @@ The React workspace uses Next.js for navigation and a same-origin API proxy. Exp
 
 ## Start locally
 
-Use Node.js 22 and Docker Desktop with Linux containers. From the repository root, create a local `.env` with separate random secrets:
+Use Node.js 22 and Docker Desktop with Linux containers. Run the following from the repository root. The generator creates `.env` on a fresh clone. If you already have `.env`, including a copy of the blank template, set `JWT_SECRET`, `API_KEY_SECRET`, and `APP_PROXY_SECRET` to three distinct random values of at least 32 characters each before starting Compose.
 
 ```powershell
 if (-not (Test-Path .env)) {
@@ -53,7 +53,7 @@ The first two calls return HTTP 200. The third returns `429` and includes `Retry
 
 ## Verification
 
-The local verification passed the production build, 17 unit tests, 9 integration tests, and the Chromium workflow against Docker Compose. The browser test covers account isolation, the gateway demo, and desktop and mobile layouts.
+The local verification passed the production build, 17 unit tests, 10 integration tests, and the Chromium workflow against Docker Compose. The browser test covers account isolation, the gateway demo, and desktop and mobile layouts.
 
 From `server`, run `npm ci`, `npm run build`, and `npm test`. With the local Compose stack running, use dedicated test connections for the integration suite:
 
@@ -74,6 +74,17 @@ $env:TEST_GATEWAY_UI = '1'
 $env:TEST_GATEWAY_UPSTREAM = 'http://demo-upstream:5000/v1'
 npm run test:browser
 ```
+
+## Code0 development activities
+
+Code0 inspected this repository in read-only mode. Changes and verification were performed separately.
+
+| Activity | How Code0 helped | Verification and outcome |
+| --- | --- | --- |
+| Shared rate-limit walkthrough | Traced a request through Express, the atomic Redis decision, and MongoDB audit logging. | The two-process integration test sent 30 concurrent requests for each of the four client and route algorithm pairings. Each burst admitted 2 and blocked 28. The follow-up requests confirmed that a route rejection leaves the client budget available. |
+| Debugging a stale route edit | Identified that a rename could resend an older limit and overwrite a newer policy. | The Chromium regression reproduced the stale PATCH on the previous build. It passed after the form was changed to send only edited fields. A rename preserved the newer limit and revision, and the exhausted budget still returned HTTP 429. |
+| Designing an account-isolation test | Proposed giving both accounts traffic before deleting one so the test can catch accidental cleanup of the surviving account. | The MongoDB and Redis test confirmed that the deleted account lost access and its records were removed. The surviving account kept its existing client, log, job, and access. |
+| Checking setup instructions | Found that copying the blank environment template before running the generator causes the generator to skip the file. | The production configuration loader rejected blank secrets and accepted three generated secrets. The README now explains how to fill an existing environment file. |
 
 ## Known limitations
 

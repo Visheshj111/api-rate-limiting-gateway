@@ -58,6 +58,25 @@ const http = require('node:http');
    await page.getByText('2 admitted',{exact:true}).waitFor();await page.screenshot({path:'../artifacts/gateway-desktop.png',fullPage:true});
    const paused=page.waitForResponse(r=>r.url().includes('/api/gateway-routes/')&&r.request().method()==='PATCH');await page.getByRole('button',{name:'Pause Browser orders',exact:true}).click();assert.equal((await paused).status(),200);assert.equal(await send(),503);
    await page.getByRole('button',{name:'Enable Browser orders',exact:true}).click();await page.getByRole('button',{name:'Pause Browser orders',exact:true}).waitFor();
+   const routes = (await request('/api/gateway-routes')).data.routes;
+   const routeId = routes.find(route => route.slug === 'browser-' + tag).routeId;
+   const routeEndpoint = '/api/gateway-routes/' + routeId;
+   await page.getByRole('button', { name: 'Edit Browser orders', exact: true }).click();
+   const concurrentEdit = await request(routeEndpoint, 'PATCH', { rateLimit: 5 });
+   assert.equal(concurrentEdit.status, 200);
+   for (let i = 0; i < 5; i++) assert.equal(await send(), 200);
+   await page.getByLabel('Route name', { exact: true }).fill('Renamed browser orders');
+   const saved = page.waitForResponse(response =>
+     response.url().endsWith(routeEndpoint) && response.request().method() === 'PATCH',
+   );
+   await page.getByRole('button', { name: 'Save route', exact: true }).click();
+   const response = await saved;
+   assert.equal(response.status(), 200);
+   assert.deepEqual(response.request().postDataJSON(), { name: 'Renamed browser orders' });
+   const updated = await response.json();
+   assert.equal(updated.rateLimit, 5);
+   assert.equal(updated.revision, concurrentEdit.data.revision);
+   assert.equal(await send(), 429);
    await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'../artifacts/gateway-mobile.png',fullPage:true});await page.setViewportSize({width:1440,height:1080});
   }
   await page.goto(web+'/activity');await page.getByText('Browser checkout',{exact:true}).first().waitFor();
@@ -91,8 +110,12 @@ const http = require('node:http');
   await page.waitForTimeout(450);await page.screenshot({path:'../artifacts/second-account-empty-mobile.png',fullPage:true});
   if(process.env.TEST_GATEWAY_UI)assert.deepEqual((await request('/api/gateway-routes')).data.routes,[]);
   assert.deepEqual(errors,[]);assert.deepEqual(policy,[]);
-  console.log(JSON.stringify({result:'PASS',checks:['real registration','zero new-account stats','client creation','compact slots','live traffic','activity','jobs','algorithm lab',...(process.env.TEST_GATEWAY_UI ? ['gateway'] : []),'settings','mobile width','same-browser second-account isolation','CSP','no runtime errors'],digitCount}));
- }catch(e){console.log((await page.locator('body').innerText()).slice(-2500));console.log({errors,policy});await page.waitForTimeout(450);await page.screenshot({path:'../artifacts/production-browser-failure.png',fullPage:true});throw e;}finally{
+  console.log(JSON.stringify({result:'PASS',checks:['real registration','zero new-account stats','client creation','compact slots','live traffic','activity','jobs','algorithm lab',...(process.env.TEST_GATEWAY_UI ? ['gateway', 'stale route edit preserves budget'] : []),'settings','mobile width','same-browser second-account isolation','CSP','no runtime errors'],digitCount}));
+ } catch (error) {
+  if (errors.length || policy.length) console.error({ errors, policy });
+  await page.screenshot({ path: '../artifacts/production-browser-failure.png', fullPage: true }).catch(() => {});
+  throw error;
+ } finally {
   for(const email of accounts){await request('/api/auth/logout','POST').catch(()=>{});const login=await request('/api/auth/login','POST',{email,password});if(login.status===200)await request('/api/auth/me','DELETE',{currentPassword:password,confirmation:'DELETE'});}
   await browser.close();
   if(gatewayFixture){gatewayFixture.closeAllConnections();await new Promise(resolve=>gatewayFixture.close(resolve))}

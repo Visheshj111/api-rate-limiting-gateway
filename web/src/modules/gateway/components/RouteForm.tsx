@@ -5,16 +5,34 @@ import { createRoute, updateRoute, type Route } from "../services/routes";
 
 export const message = (error: unknown) => error instanceof Error ? error.message : "Couldn’t save the route. Please try again.";
 
+const editableFields = ["name", "upstreamUrl", "method", "rateLimit", "windowSeconds", "algorithm", "timeoutMs"] as const;
+
 export function RouteForm({ route, origins, onCancel, onSaved }: { route?: Route; origins: string[]; onCancel: () => void; onSaved: () => void }) {
   const slugId = useId();
-  const [form, setForm] = useState({ name: route?.name || "", slug: route?.slug || "", upstreamUrl: route?.upstreamUrl || `${origins[0] || ""}/`, method: route?.method || "ANY", rateLimit: route?.rateLimit || 30, windowSeconds: route?.windowSeconds || 60, algorithm: route?.algorithm || "sliding_window", timeoutMs: route?.timeoutMs || 5000 });
+  const [initialForm] = useState(() => ({
+    name: route?.name ?? "",
+    slug: route?.slug ?? "",
+    upstreamUrl: route?.upstreamUrl ?? (origins[0] ? origins[0] + "/" : ""),
+    method: route?.method ?? "ANY",
+    rateLimit: route?.rateLimit ?? 30,
+    windowSeconds: route?.windowSeconds ?? 60,
+    algorithm: route?.algorithm ?? "sliding_window",
+    timeoutMs: route?.timeoutMs ?? 5000,
+  }));
+  const [form, setForm] = useState(initialForm);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
-      const { slug, ...settings } = form;
-      if (route) await updateRoute(route.routeId, settings);
-      else await createRoute(form);
+      if (route) {
+        const changedFields = editableFields.filter(field => form[field] !== initialForm[field]);
+        if (changedFields.length) {
+          const patch = Object.fromEntries(changedFields.map(field => [field, form[field]]));
+          await updateRoute(route.routeId, patch);
+        }
+      } else {
+        await createRoute(form);
+      }
       onSaved();
     } catch (error) { setError(message(error)); }
     finally { setBusy(false); }
