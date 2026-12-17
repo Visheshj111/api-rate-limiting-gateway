@@ -28,12 +28,9 @@ The Jobs page uses BullMQ for the demo probe. The API adds a job to a Redis-back
 
 ## Start locally
 
-Use Node.js 22 and Docker Desktop with Linux containers. Run the following from the repository root. The generator creates `.env` on a fresh clone. If you already have `.env`, including a copy of the blank template, set `JWT_SECRET`, `API_KEY_SECRET`, and `APP_PROXY_SECRET` to three distinct random values of at least 32 characters each before starting Compose.
+Use Node.js 22 and Docker Desktop with Linux containers. From the repository root, copy `.env.example` to `.env` if you do not already have one. In `.env`, give `JWT_SECRET`, `API_KEY_SECRET`, and `APP_PROXY_SECRET` three distinct random values of at least 32 characters each. Then start Compose.
 
 ```powershell
-if (-not (Test-Path .env)) {
-  node -e "const fs = require('node:fs'); const { randomBytes } = require('node:crypto'); const names = ['JWT_SECRET', 'API_KEY_SECRET', 'APP_PROXY_SECRET']; fs.writeFileSync('.env', names.map(name => name + '=' + randomBytes(32).toString('hex')).join(String.fromCharCode(10)) + String.fromCharCode(10), { flag: 'wx' });"
-}
 docker compose up -d --build --wait
 ```
 
@@ -95,7 +92,7 @@ I asked Code0 how to test that deleting one account leaves another account alone
 
 ### A setup step that left secrets blank
 
-I asked Code0 to read the setup steps as if it were starting from a fresh clone. It found that copying the blank template to `.env` first made the generator skip that file. The production config check rejected blank secrets and accepted three generated ones. The setup section now explains what to do if `.env` already exists.
+I asked Code0 to read the setup steps as if it were starting from a fresh clone. It found that my original command skipped generating secrets if `.env` already existed, even when the values in it were blank. The production config check rejected blank secrets and accepted three generated ones. The setup steps now ask you to fill in all three before starting Compose.
 
 ## Known limitations
 
